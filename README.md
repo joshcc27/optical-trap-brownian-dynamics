@@ -1,5 +1,7 @@
 # Brownian Motion in an Optical Tweezer
 
+[![Tests](https://github.com/joshcc27/optical-trap-brownian-dynamics/actions/workflows/tests.yml/badge.svg)](https://github.com/joshcc27/optical-trap-brownian-dynamics/actions/workflows/tests.yml)
+
 An optical tweezer holds a small particle near the focus of a laser beam. Two basic
 questions for any trap design are how quickly it captures a particle that starts nearby,
 and how long a captured particle stays before thermal motion knocks it out.
@@ -24,7 +26,7 @@ sampling noise, and their discretisation error is covered in
 | Loading time, single-exponential fit | 1D, 8 kT | 6.94 ms | 6.83 ± 0.14 ms | |
 | Steady-state loaded fraction | 1D, 8 kT | 0.9939 | 0.9937 ± 0.0004 | |
 | Mean escape time | 1D, 8 kT | 3087.8 ms | 3097 ± 83 ms | 3087.5 ms (exact quadrature) |
-| Loading time, integral measure | 3D, 8 kT | 12.04 ms | 13.2 ± 1.1 ms | |
+| Loading time, integral measure (τ_area) | 3D, 8 kT | 12.04 ms | 13.2 ± 1.1 ms | |
 | Steady-state loaded fraction | 3D, 8 kT | 0.4656 | 0.4666 ± 0.0033 | |
 | Mean escape time | 3D, 4 kT | 3.474 ms | 3.508 ± 0.052 ms | |
 | Mean escape time | 3D, 12 kT | 536.7 ms | | 660.1 ms (axial approximation, expected high) |
@@ -156,28 +158,8 @@ Runtimes on a Windows laptop, one script at a time:
 
 ## Notes on the report
 
-The report is kept as submitted. I added the statistical checks afterwards, and they
-change a few of its statements:
-
-- **Agreement of the 1D escape routes (abstract, Section 4.2, Table 3).** The report
-  describes five independent routes agreeing to better than 0.1%. Three of them come from
-  the same matrix, so their agreement is expected. The independent checks are the grid
-  against the exact quadrature (agreeing to 9.6 × 10⁻⁵) and the particles against the
-  grid. The report's particle value of 3085.3 ms came from 1,000 particles followed for
-  1 s, with about 72% of the estimate extrapolated. Its standard error would have been
-  about 9%, so the 0.1% match was closer than that run could resolve. The current run
-  gives 3097 ± 83 ms.
-- **3D escape (Section 4.2).** With 1,000 particles the standard error was about 3%, more
-  than the 0.3% agreement quoted. The current run uses 10,000 particles and gives
-  3.508 ± 0.052 ms, against 3.474 ms from the grid.
-- **Loading curves (Section 4.1).** The report says the particle and grid curves agree
-  within the uncertainty of the 10,000-particle ensemble, but that uncertainty wasn't
-  computed at the time. The scripts now report standard errors for every particle result.
-- **Particle loading times (Section 4.1).** The report's particle fits used the grid's
-  steady-state level. With each route using its own: 1D 6.83 ± 0.14 ms (report 6.85 ms),
-  3D 13.2 ± 1.1 ms (report 12.4 ms). The 3D error bar is large because τ_area adds up the
-  gap from the particle steady state over the whole run.
-- **Walls (Methods).** In the report the 3D particle walls sat slightly inside the grid's
-  absorbing walls, and wall crossings were only checked at the end of each step. Both are
-  now fixed. With the walls aligned, the 12 kT comparison gives 536.7 ms (grid) against
-  660.1 ms (axial approximation), close to the report's 537 ms and 659 ms.
+The report is kept as submitted. I added standard errors and larger particle runs
+afterwards. The grid and particle results still agree, but several of the report's
+agreement claims were tighter than its particle runs could resolve, and its 3D particle
+walls sat slightly inside the grid's. The numbers above come from the corrected scripts.
+[docs/report-notes.md](docs/report-notes.md) lists each change by section of the report.
