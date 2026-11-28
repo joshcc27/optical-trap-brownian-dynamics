@@ -6,8 +6,8 @@
 3. Loaded fraction N(t = 5 ms) from Crank-Nicolson stepping at four time steps, against
    a run with a 16 times smaller step.
 
-Each table reports the error and the observed order log2(e(h) / e(h/2)); second-order
-schemes should give values near 2. Runs in a few seconds.
+Each table reports the error and the observed order log2(e(h) / e(h/2)), which should be
+near 2 for second-order schemes. Runs in under a second.
 """
 
 import time
@@ -68,13 +68,13 @@ def main():
     tau_ref, err_tau, err_ss = grid_study(intervals)
 
     print("=== Grid refinement, 1D trap at 8 kT ===")
-    print(f"  reference escape time (quadrature, 400 000 intervals) = {tau_ref*1e3:.3f} ms")
+    print(f"  reference escape time (quadrature, 400 000 intervals) = {tau_ref * 1e3:.3f} ms")
     print("     dx (nm)   |tau/tau_ref - 1|  order   steady-state rel. L1  order")
     o_tau, o_ss = orders(err_tau), orders(err_ss)
     for k, n in enumerate(intervals):
         dx_nm = 2 * L / n * 1e9
-        ot = f"{o_tau[k-1]:5.2f}" if k else "     "
-        os_ = f"{o_ss[k-1]:5.2f}" if k else "     "
+        ot = f"{o_tau[k - 1]:5.2f}" if k else "     "
+        os_ = f"{o_ss[k - 1]:5.2f}" if k else "     "
         print(f"  {dx_nm:9.2f}   {err_tau[k]:15.2e}  {ot}   {err_ss[k]:19.2e}  {os_}")
 
     steps = [50, 100, 200, 400]
@@ -86,8 +86,8 @@ def main():
     print("     dt (us)   dt/tau_relax   |N - N_ref|   order")
     for k, n in enumerate(steps):
         dt = 5e-3 / n
-        on = f"{o_N[k-1]:5.2f}" if k else "     "
-        print(f"  {dt*1e6:9.2f}   {dt/tau_relax:12.2f}   {err_N[k]:11.2e}   {on}")
+        on = f"{o_N[k - 1]:5.2f}" if k else "     "
+        print(f"  {dt * 1e6:9.2f}   {dt / tau_relax:12.2f}   {err_N[k]:11.2e}   {on}")
 
     assert np.all(np.abs(o_tau - 2.0) < 0.2), f"escape time not second order: {o_tau}"
     assert np.all(np.abs(o_ss - 2.0) < 0.2), f"steady state not second order: {o_ss}"

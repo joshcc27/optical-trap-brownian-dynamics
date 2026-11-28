@@ -77,7 +77,7 @@ def simulate_escape(X0, drift, D, dt, t_max, wall_distance, rng, bridge=True):
     ids = np.arange(len(X))
     times = np.full(len(X), np.inf)
     amp = np.sqrt(2.0 * D * dt)
-    near = 6.0 * amp      # beyond this the crossing probability is below exp(-72)
+    near = 6.0 * amp  # beyond this the crossing probability is below exp(-72)
     d_old = wall_distance(X)
     for step in range(1, int(round(t_max / dt)) + 1):
         if ids.size == 0:
@@ -103,16 +103,20 @@ def simulate_escape(X0, drift, D, dt, t_max, wall_distance, rng, bridge=True):
 
 def wall_distance_box_1d(half_width):
     """Distances to the walls at -half_width and +half_width, for (M, 1) positions."""
+
     def dist(X):
         x = X[:, 0]
         return np.stack([half_width - x, x + half_width])
+
     return dist
 
 
 def wall_distance_cylinder(R, Zw):
     """Distances to the side wall rho = R and the end caps z = +-Zw, for (M, 3) positions.
     The side wall is treated as locally flat within one step (R is ~100 step sizes)."""
+
     def dist(X):
         r = np.hypot(X[:, 0], X[:, 1])
         return np.stack([R - r, Zw - X[:, 2], X[:, 2] + Zw])
+
     return dist

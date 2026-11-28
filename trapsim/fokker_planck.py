@@ -3,8 +3,8 @@ solvers built on the resulting generator matrix (dP/dt = L @ P).
 
 The flux J = v P - D dP/dx through each cell face uses exponential fitting with the face
 Peclet number v(x_face) dx / D. For a gradient drift the discrete steady state matches
-the Boltzmann density exp(-beta U) to second order in dx: the scheme effectively
-integrates U' across each cell with the midpoint rule.
+the Boltzmann density exp(-beta U) to second order in dx, because the scheme integrates U'
+across each cell with the midpoint rule.
 """
 
 import numpy as np
@@ -15,7 +15,7 @@ from scipy.sparse.linalg import eigs, eigsh, splu, spsolve
 
 def bernoulli(z):
     """B(z) = z / (e^z - 1), with B(0) = 1: the Chang-Cooper exponential-fitting weight."""
-    safe_z = np.where(z == 0.0, 1.0, z)   # dodge the removable 0/0 at z = 0
+    safe_z = np.where(z == 0.0, 1.0, z)  # dodge the removable 0/0 at z = 0
     return np.where(z == 0.0, 1.0, safe_z / np.expm1(safe_z))
 
 
@@ -29,7 +29,7 @@ def chang_cooper_faces(x, dx, v_func, D):
     """Face coefficients (alpha, face_beta) of P_i and P_{i+1} in the flux through the
     face between cells i and i+1, for J = v P - D dP/dx on a uniform grid."""
     x_face = 0.5 * (x[:-1] + x[1:])
-    Pe = v_func(x_face) * dx / D        # face Peclet number
+    Pe = v_func(x_face) * dx / D  # face Peclet number
     b = bernoulli(Pe)
     return (D / dx) * (b + Pe), (D / dx) * b
 
@@ -54,23 +54,16 @@ def _line_stencil(coord, d, v_line, D):
 def chang_cooper_generator(grids, v_funcs, D, bc, axis_mirror=False):
     """Chang-Cooper generator L (dP/dt = L @ P) on a uniform 1D or 2D tensor grid.
 
-    bc is "reflecting" or "absorbing". In 1D it may also be a pair (bc_left, bc_right).
-    With "absorbing", the outermost nodes are removed from the unknown vector (p = 0
-    there) and the generator is restricted to the remaining interior nodes.
+    bc is "reflecting" or "absorbing". With "absorbing", the outermost nodes are removed
+    from the unknown vector (p = 0 there) and the generator is restricted to the remaining
+    interior nodes.
 
     axis_mirror=True marks a 2D (rho, z) grid whose first column is the beam axis. Those
-    cells stay in the domain under "absorbing"; only the outer rho wall and the two z
-    ends absorb. Without it, an absorbing 2D generator would wrongly make the beam axis
-    an absorbing wall.
+    cells stay in the domain under "absorbing", and only the outer rho wall and the two z
+    ends absorb. Without it, the beam axis would become an absorbing wall.
 
     Returns (L_op, interior), where interior marks the kept nodes of the full grid."""
-    if isinstance(bc, tuple):
-        if len(grids) != 1:
-            raise ValueError("mixed boundary conditions are only supported in 1D")
-        bc_left, bc_right = bc
-    else:
-        bc_left = bc_right = bc
-    if not {bc_left, bc_right} <= {"reflecting", "absorbing"}:
+    if bc not in ("reflecting", "absorbing"):
         raise ValueError(f"unknown bc {bc!r}")
     if axis_mirror and len(grids) != 2:
         raise ValueError("axis_mirror applies to 2D (rho, z) grids only")
@@ -88,8 +81,7 @@ def chang_cooper_generator(grids, v_funcs, D, bc, axis_mirror=False):
         n = len(x)
         add_line(np.arange(n), *_line_stencil(x, x[1] - x[0], v, D))
         interior = np.ones(n, dtype=bool)
-        interior[0] = bc_left != "absorbing"
-        interior[-1] = bc_right != "absorbing"
+        interior[0] = interior[-1] = bc != "absorbing"
     else:
         # Flattened with the first coordinate fastest. L = Lx + Ly exactly, so the matrix
         # is assembled from 1D line stencils.
@@ -99,25 +91,28 @@ def chang_cooper_generator(grids, v_funcs, D, bc, axis_mirror=False):
         Nx, Ny = len(x), len(y)
         n = Nx * Ny
         for j in range(Ny):
-            add_line(np.arange(Nx) + Nx * j,
-                     *_line_stencil(x, dx, lambda xf, yj=y[j]: vx(xf, yj), D))
+            add_line(
+                np.arange(Nx) + Nx * j, *_line_stencil(x, dx, lambda xf, yj=y[j]: vx(xf, yj), D)
+            )
         for i in range(Nx):
-            add_line(i + Nx * np.arange(Ny),
-                     *_line_stencil(y, dy, lambda yf, xi=x[i]: vy(xi, yf), D))
+            add_line(
+                i + Nx * np.arange(Ny), *_line_stencil(y, dy, lambda yf, xi=x[i]: vy(xi, yf), D)
+            )
         ii = np.tile(np.arange(Nx), Ny)
         jj = np.repeat(np.arange(Ny), Nx)
         low_x_ok = np.ones(n, dtype=bool) if axis_mirror else ii > 0
         interior = low_x_ok & (ii < Nx - 1) & (jj > 0) & (jj < Ny - 1)
 
-    L_op = coo_matrix((np.concatenate(vals), (np.concatenate(rows), np.concatenate(cols))),
-                      shape=(n, n)).tocsc()
+    L_op = coo_matrix(
+        (np.concatenate(vals), (np.concatenate(rows), np.concatenate(cols))), shape=(n, n)
+    ).tocsc()
 
     # Discrete mass conservation: each column of the reflecting operator sums to zero
     col_err = np.abs(np.asarray(L_op.sum(axis=0))).max()
     scale = np.abs(L_op.diagonal()).max()
     assert col_err < 1e-10 * scale, f"reflecting generator loses mass, max col sum {col_err:.2e}"
 
-    if bc_left == bc_right == "reflecting":
+    if bc == "reflecting":
         return L_op, np.ones(n, dtype=bool)
     return L_op.tocsr()[interior][:, interior].tocsc(), interior
 
@@ -182,8 +177,8 @@ def backward_mfpt(L_abs):
     """Discrete backward-Kolmogorov escape-time field, the solution of L^T T = -1.
 
     Averaging T over p0 gives (L^{-T} 1)^T p0 = 1^T L^{-1} p0, so this route returns the
-    resolvent value exactly (up to round-off); it is a check on the linear algebra, not
-    an independent estimate."""
+    resolvent value up to round-off. It checks the linear algebra and is not an independent
+    estimate."""
     return spsolve(L_abs.T.tocsc(), -np.ones(L_abs.shape[0]))
 
 
@@ -194,8 +189,8 @@ def leading_mode(L_abs, p0, dV):
     lam, psi = eigs(L_abs, k=1, sigma=0.0, which="LM")
     _, phi = eigs(L_abs.T, k=1, sigma=0.0, which="LM")
     lam1 = -lam[0].real
-    psi1 = psi[:, 0].real     # right eigenvector: the quasi-stationary density
-    phi1 = phi[:, 0].real     # left eigenvector: weights the initial condition
+    psi1 = psi[:, 0].real  # right eigenvector: the quasi-stationary density
+    phi1 = phi[:, 0].real  # left eigenvector: weights the initial condition
     c1 = (phi1 @ p0) / (phi1 @ psi1) * psi1.sum() * dV
     return lam1, c1
 
@@ -230,23 +225,19 @@ def mfpt_quadrature(x, phi, D):
     return T_prof, tau
 
 
-def symmetrized_modes(L_op, pi_weights, k, sigma):
-    """Eigenpairs of the generator through the detailed-balance symmetrisation
-    H = Pi^{-1/2} L Pi^{1/2}, Pi = diag(pi). Returns (lam, vecs, s) with lam = -eig in
-    ascending order; right eigenvectors of L are s[:, None] * vecs. Valid only for a
-    gradient drift, where pi is the reflecting steady state."""
-    s = np.sqrt(pi_weights)
-    H = (diags(1.0 / s) @ L_op @ diags(s)).tocsc()
-    H = 0.5 * (H + H.T)     # remove the O(dx^2) asymmetry from the face-Peclet rule
-    vals, vecs = eigsh(H, k=k, sigma=sigma)
+def survival_expansion(L_int, pi_int, p0_int, dV, k=40):
+    """Rates lam_m and weights c_m of the k slowest modes, with S(t) = sum_m c_m exp(-lam_m t).
+
+    The modes come from the detailed-balance symmetrisation H = Pi^{-1/2} L Pi^{1/2} with
+    Pi = diag(pi_int), so the right eigenvectors of L are s[:, None] * vecs. This is valid
+    only for a gradient drift, where pi_int is the reflecting steady state."""
+    s = np.sqrt(pi_int)
+    H = (diags(1.0 / s) @ L_int @ diags(s)).tocsc()
+    H = 0.5 * (H + H.T)  # remove the O(dx^2) asymmetry from the face-Peclet rule
+    vals, vecs = eigsh(H, k=k, sigma=0.0)
     lam = -vals
     order = np.argsort(lam)
-    return lam[order], vecs[:, order], s
-
-
-def survival_expansion(L_int, pi_int, p0_int, dV, k=40):
-    """Mode rates lam_m and weights c_m with S(t) = sum_m c_m exp(-lam_m t)."""
-    lam, vecs, s = symmetrized_modes(L_int, pi_int, k, sigma=0.0)
-    coeff = vecs.T @ (p0_int / s)                 # expansion coefficients of p0
-    mass = (vecs * s[:, None]).sum(axis=0) * dV   # integral of each mode
+    lam, vecs = lam[order], vecs[:, order]
+    coeff = vecs.T @ (p0_int / s)  # expansion coefficients of p0
+    mass = (vecs * s[:, None]).sum(axis=0) * dV  # integral of each mode
     return lam, coeff * mass

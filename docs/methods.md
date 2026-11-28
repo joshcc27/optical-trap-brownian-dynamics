@@ -1,7 +1,7 @@
 # Methods
 
-This expands on the short summary in the [README](../README.md). It covers how each
-quantity is computed and what each comparison actually tests.
+This expands on the summary in the [README](../README.md). It covers how each quantity
+is computed and what each comparison tests.
 
 ## Finite-volume grid
 
@@ -31,7 +31,7 @@ All three come from the same matrix. The first two are equal by the identity
 It says nothing about the discretisation. In 3D, the time-stepped survival curve,
 integrated over time, plays the same role.
 
-The comparisons that are genuinely independent are:
+The independent comparisons are:
 
 - the exact double quadrature of the 1D backward equation, which the grid matches to
   9.6 × 10⁻⁵ (its discretisation error)
@@ -49,8 +49,8 @@ Reflecting walls fold a particle back inside.
 
 Absorbing walls need more care. If you only check the position at the end of each step,
 you miss paths that cross the wall and come back within the step. In effect this moves
-the wall outwards by about 0.58 √(2D dt) = 16 nm and makes escape take longer: 0.84%
-longer in 1D, judging by the quadrature with the shifted wall. The simulations correct
+the wall outwards by about 0.58 √(2D dt) = 16 nm and makes escape take longer, by 0.84%
+in 1D judging by the quadrature with the shifted wall. The simulations correct
 for this. When both ends of a step are inside, the particle is removed with the
 probability that a Brownian path between them touched the wall, exp(−a b / (D dt)), where
 a and b are the distances from the wall.
@@ -94,9 +94,9 @@ is extrapolated.
 
 ## Convergence
 
-`convergence_1d.py` refines the 1D grid and the Crank-Nicolson time step, and runs in
-under a second. Errors drop by a factor of 4 each time the spacing halves, as expected for
-second-order methods.
+[`scripts/convergence_1d.py`](../scripts/convergence_1d.py) refines the 1D grid and the
+Crank-Nicolson time step, and runs in under a second. Errors drop by a factor of 4 each
+time the spacing halves, as expected for second-order methods.
 
 | dx (nm) | escape time, relative error | order | steady state vs Boltzmann, rel. L1 | order |
 |---:|---:|---:|---:|---:|

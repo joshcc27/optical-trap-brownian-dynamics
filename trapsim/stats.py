@@ -1,10 +1,9 @@
 """Fits, escape-time estimators and bootstrap standard errors.
 
-Every particle-simulation number in the study comes with a standard error from a
-bootstrap over particles: the particles are independent, so resampling them with
-replacement and recomputing the estimate reproduces its sampling spread, including the
-effect of correlations along each trajectory. The standard error covers sampling noise
-only, not time-step error.
+Every particle result comes with a standard error from a bootstrap over particles. The
+particles are independent, so resampling them with replacement and recomputing the
+estimate gives its sampling spread, including the effect of correlations along each
+trajectory. It covers sampling noise only, not time-step error.
 """
 
 import numpy as np
@@ -13,7 +12,7 @@ import numpy as np
 def fit_exp(t, N, N_inf, skip_frac=0.05, floor=1e-4):
     """Fit N(t) ~ N_inf - A exp(-t / tau) by linear regression of log(N_inf - N) on t.
 
-    The regression is weighted by the residual r = N_inf - N: for a curve with additive
+    The regression is weighted by the residual r = N_inf - N. For a curve with additive
     noise sigma, the logarithm has standard deviation sigma / r, so small residuals carry
     little information. skip_frac drops the earliest points (fast transients) and floor
     drops points with r below it, where the logarithm of a noisy residual is unreliable.
@@ -26,24 +25,20 @@ def fit_exp(t, N, N_inf, skip_frac=0.05, floor=1e-4):
     return -1.0 / slope, np.exp(icept)
 
 
-def bootstrap_weights(M, B, rng):
-    """B rows of resampling multiplicities for M particles (each row sums to M)."""
-    return rng.multinomial(M, np.full(M, 1.0 / M), size=B).astype(np.float32)
-
-
 def resampled_curves(inside, B, rng):
     """Loaded-fraction curves of B bootstrap resamples of the particles.
 
-    inside is the (n_rec, M) boolean record from langevin.simulate_loading. Returns an
-    array of shape (B, n_rec)."""
+    inside is the (n_rec, M) boolean record from langevin.simulate_loading. Each row of W
+    holds the resampling multiplicities of the M particles. Returns an array of shape
+    (B, n_rec)."""
     M = inside.shape[1]
-    W = bootstrap_weights(M, B, rng)
+    W = rng.multinomial(M, np.full(M, 1.0 / M), size=B).astype(np.float32)
     return (W @ inside.T.astype(np.float32)) / M
 
 
 def tail_mean(N, tail_frac):
     """Steady-state estimate: the mean of the last tail_frac of a relaxation curve."""
-    return N[-max(1, int(tail_frac * len(N))):].mean()
+    return N[-max(1, int(tail_frac * len(N))) :].mean()
 
 
 def area_relaxation_time(t, N, N_inf):
@@ -76,16 +71,18 @@ def escape_time_estimate(times, t_max, window_start_frac=0.25):
 def bootstrap_escape(times, t_max, B, rng, window_start_frac=0.25):
     """Bootstrap replicates of escape_time_estimate, resampling particles."""
     M = len(times)
-    return np.array([
-        escape_time_estimate(times[rng.integers(0, M, M)], t_max, window_start_frac)[0]
-        for _ in range(B)
-    ])
+    return np.array(
+        [
+            escape_time_estimate(times[rng.integers(0, M, M)], t_max, window_start_frac)[0]
+            for _ in range(B)
+        ]
+    )
 
 
-def summarise(value, replicates):
-    """(value, standard error, 95% percentile interval) from bootstrap replicates."""
+def summarise(replicates):
+    """(standard error, 95% percentile interval) from bootstrap replicates."""
     lo, hi = np.percentile(replicates, [2.5, 97.5])
-    return value, replicates.std(ddof=1), (lo, hi)
+    return replicates.std(ddof=1), (lo, hi)
 
 
 def survival_integral(t, S):
@@ -99,8 +96,3 @@ def survival_integral(t, S):
     slope = np.polyfit(t[i0:], np.log(S[i0:]), 1)[0]
     tail = S[-1] / (-slope)
     return observed + tail, tail / (observed + tail)
-
-
-def n_se(a, b, se):
-    """|a - b| in units of the standard error se."""
-    return abs(a - b) / se

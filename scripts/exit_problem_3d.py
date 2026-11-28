@@ -2,11 +2,11 @@
 
 A particle starts from the Boltzmann steady state of the 3D trap (with the same constant
 axial stand-in force as the loading script), and the cylinder walls are now absorbing.
-What is the mean time until it first reaches a wall?
+The script computes the mean time until it first reaches a wall.
 
 The depth is 4 kB T here rather than the 8 kB T used for loading, as in the report, to
 keep the particle run short. Escape time rises steeply with depth, approaching the
-Kramers exp(depth) scaling for deep wells; the script prints the grid values at 8 and
+Kramers exp(depth) scaling for deep wells. The script prints the grid values at 8 and
 12 kB T for comparison. At 4 kB T the mean escape time is a few milliseconds, so 10^4
 particles can be followed until every one has escaped and nothing is extrapolated.
 
@@ -42,8 +42,8 @@ from trapsim.langevin import (
     simulate_escape,
     wall_distance_cylinder,
 )
-from trapsim.params import D, L, Lz, T, beta, kB, tau_relax, w0
-from trapsim.plotting import C_EXACT, C_PDE, C_SDE, SECONDARY, save_fig, seq_cmap, setup_figures
+from trapsim.params import DEPTH_KT, D, L, Lz, T, beta, kB, tau_relax, w0
+from trapsim.plotting import C_EXACT, C_FP, C_SDE, SECONDARY, save_fig, seq_cmap, setup_figures
 from trapsim.stats import bootstrap_escape, escape_time_estimate, summarise, survival_integral
 from trapsim.traps import TRAP_EDGE_KT, make_beam_case
 
@@ -53,12 +53,21 @@ N_BOOT = 2000
 K_SE = 3.0
 
 
-def absorbing_operator(case):
+def cylinder_generators(case):
     """Absorbing and reflecting generators on the cylinder, from one full-grid operator."""
     trap = case.trap
     L_full, _ = chang_cooper_generator(trap.grids, trap.v_funcs, D, "reflecting")
-    return (restrict_generator(L_full, case.mask, "absorbing"),
-            restrict_generator(L_full, case.mask, "reflecting"))
+    return (
+        restrict_generator(L_full, case.mask, "absorbing"),
+        restrict_generator(L_full, case.mask, "reflecting"),
+    )
+
+
+def grid_escape_time(case):
+    """Resolvent escape time on the cylinder, starting from the Boltzmann density."""
+    p0 = boltzmann(case.trap.U_grid[case.mask], beta, case.trap.dV)
+    L_abs, _ = cylinder_generators(case)
+    return resolvent_mfpt(L_abs, p0, case.trap.dV)
 
 
 def pmf_axial_tau(case, Nz1d=4001):
@@ -90,7 +99,7 @@ def main():
     case = make_beam_case(DEPTH_ESCAPE_KT)
     trap, mask = case.trap, case.mask
     dV = trap.dV
-    L_abs, L_ref = absorbing_operator(case)
+    L_abs, L_ref = cylinder_generators(case)
 
     p_ss = reflecting_steady_state(L_ref, dV)
     p0 = boltzmann(trap.U_grid[mask], beta, dV)
@@ -113,7 +122,7 @@ def main():
     # Particles in Cartesian 3D, absorbed at the grid's absorbing-wall positions
     M = 10000
     dt_sde = tau_relax / 20.0
-    t_max = 40.0 * tau_res                    # long enough for every particle to escape
+    t_max = 40.0 * tau_res  # long enough for every particle to escape
     rng = np.random.default_rng(42)
     w_full = np.zeros(len(trap.nodes))
     w_full[mask] = p0 * dV
@@ -123,8 +132,9 @@ def main():
     walls = wall_distance_cylinder(case.rho_absorb, case.z_absorb)
     times = simulate_escape(X0, trap.sde_drift, D, dt_sde, t_max, walls, rng)
     tau_sde, extrap_sde = escape_time_estimate(times, t_max)
-    _, se_sde, (ci_lo, ci_hi) = summarise(
-        tau_sde, bootstrap_escape(times, t_max, N_BOOT, np.random.default_rng(7)))
+    se_sde, (ci_lo, ci_hi) = summarise(
+        bootstrap_escape(times, t_max, N_BOOT, np.random.default_rng(7))
+    )
     shift = WALL_SHIFT_COEFF * np.sqrt(2.0 * D * dt_sde)
 
     rel_step = abs(tau_step - tau_res) / tau_res
@@ -132,27 +142,39 @@ def main():
 
     print("=== Escape from the 3D Gaussian-beam trap (constant axial stand-in force) ===")
     print(f"  depth          = {DEPTH_ESCAPE_KT:.1f} kT")
-    print(f"  w0             = {w0*1e9:.1f} nm,  zR = {case.zR*1e9:.1f} nm")
-    print(f"  F_z            = {case.F_z*1e15:.2f} fN  "
-          f"({case.F_z*Lz/(kB*T):.2f} kT of work over Lz)")
-    print(f"  absorbing walls (first cells outside the cylinder): rho = "
-          f"{case.rho_absorb*1e9:.1f} nm, |z| = {case.z_absorb*1e9:.1f} nm "
-          f"(L = {L*1e9:.0f}, Lz = {Lz*1e9:.0f})")
+    print(f"  w0             = {w0 * 1e9:.1f} nm,  zR = {case.zR * 1e9:.1f} nm")
+    print(
+        f"  F_z            = {case.F_z * 1e15:.2f} fN  "
+        f"({case.F_z * Lz / (kB * T):.2f} kT of work over Lz)"
+    )
+    print(
+        f"  absorbing walls (first cells outside the cylinder): rho = "
+        f"{case.rho_absorb * 1e9:.1f} nm, |z| = {case.z_absorb * 1e9:.1f} nm "
+        f"(L = {L * 1e9:.0f}, Lz = {Lz * 1e9:.0f})"
+    )
     print(f"  cylinder cells = {mask.sum()} of {len(mask)} grid cells")
     print(f"  steady state vs Boltzmann, rel. L1 = {rel_l1_boltz:.1e}")
     print()
     print("  Finite volumes (one spatial discretisation, two time integrations)")
-    print(f"    resolvent  -1^T L^-1 p0          {tau_res*1e3:8.3f} ms")
-    print(f"    time-stepped survival integral   {tau_step*1e3:8.3f} ms  "
-          f"({extrap_step:.1%} extrapolated tail)")
+    print(f"    resolvent  -1^T L^-1 p0          {tau_res * 1e3:8.3f} ms")
+    print(
+        f"    time-stepped survival integral   {tau_step * 1e3:8.3f} ms  "
+        f"({extrap_step:.1%} extrapolated tail)"
+    )
     print("  Particles (independent of the grid)")
-    print(f"    Langevin ensemble                {tau_sde*1e3:8.3f} +- {se_sde*1e3:.3f} ms  "
-          f"(95% CI {ci_lo*1e3:.3f} to {ci_hi*1e3:.3f})")
-    print(f"    M = {M}, {np.isfinite(times).sum()} escapes by {t_max*1e3:.0f} ms, "
-          f"{extrap_sde:.0%} extrapolated; Brownian-bridge wall correction "
-          f"(uncorrected wall shift would be ~{shift*1e9:.0f} nm)")
-    print(f"  time stepping vs resolvent: {rel_step:.1e} relative;  "
-          f"particles vs resolvent: {z_sde:.1f} SE ({tau_sde/tau_res - 1:+.1%})")
+    print(
+        f"    Langevin ensemble                {tau_sde * 1e3:8.3f} +- {se_sde * 1e3:.3f} ms  "
+        f"(95% CI {ci_lo * 1e3:.3f} to {ci_hi * 1e3:.3f})"
+    )
+    print(
+        f"    M = {M}, {np.isfinite(times).sum()} escapes by {t_max * 1e3:.0f} ms, "
+        f"{extrap_sde:.0%} extrapolated; Brownian-bridge wall correction "
+        f"(uncorrected wall shift would be ~{shift * 1e9:.0f} nm)"
+    )
+    print(
+        f"  time stepping vs resolvent: {rel_step:.1e} relative;  "
+        f"particles vs resolvent: {z_sde:.1f} SE ({tau_sde / tau_res - 1:+.1%})"
+    )
     print()
 
     assert rel_l1_boltz < 1e-2, f"steady state and Boltzmann differ, rel. L1 = {rel_l1_boltz:.2e}"
@@ -160,25 +182,25 @@ def main():
     assert z_sde < K_SE, f"particles and resolvent differ by {z_sde:.1f} SE"
 
     # Grid value at the loading depth, for comparison
-    case_8 = make_beam_case(8.0)
-    p0_8 = boltzmann(case_8.trap.U_grid[case_8.mask], beta, case_8.trap.dV)
-    tau_res_8 = resolvent_mfpt(absorbing_operator(case_8)[0], p0_8, case_8.trap.dV)
-    print(f"  For comparison, the grid escape time at 8 kT is {tau_res_8*1e3:.1f} ms "
-          f"({tau_res_8/tau_res:.1f} times the 4 kT value)")
+    tau_res_8 = grid_escape_time(make_beam_case(DEPTH_KT))
+    print(
+        f"  For comparison, the grid escape time at 8 kT is {tau_res_8 * 1e3:.1f} ms "
+        f"({tau_res_8 / tau_res:.1f} times the 4 kT value)"
+    )
     print()
 
     # Deep-trap reference: full 2D resolvent against the axial PMF quadrature
     case_d = make_beam_case(DEPTH_DEEP_KT)
-    L_abs_d, _ = absorbing_operator(case_d)
-    p0_d = boltzmann(case_d.trap.U_grid[case_d.mask], beta, case_d.trap.dV)
-    tau_res_deep = resolvent_mfpt(L_abs_d, p0_d, case_d.trap.dV)
+    tau_res_deep = grid_escape_time(case_d)
     tau_pmf_deep = pmf_axial_tau(case_d)
     rel_pmf = tau_pmf_deep / tau_res_deep - 1.0
 
     print(f"  Deep-trap reference (depth {DEPTH_DEEP_KT:.0f} kT)")
-    print(f"    2D resolvent                     {tau_res_deep*1e3:8.1f} ms")
-    print(f"    axial PMF quadrature             {tau_pmf_deep*1e3:8.1f} ms  "
-          f"({rel_pmf:+.1%}; expected above, since it assumes instant transverse relaxation)")
+    print(f"    2D resolvent                     {tau_res_deep * 1e3:8.1f} ms")
+    print(
+        f"    axial PMF quadrature             {tau_pmf_deep * 1e3:8.1f} ms  "
+        f"({rel_pmf:+.1%}; expected above, since it assumes instant transverse relaxation)"
+    )
     print()
     assert 0.0 < rel_pmf < 0.30, f"axial PMF reference off by {rel_pmf:+.1%} (expected 0 to +30%)"
 
@@ -191,8 +213,9 @@ def main():
     fig, ax = plt.subplots(figsize=(4.3, 5.0))
     levels = np.linspace(-DEPTH_ESCAPE_KT, 0.0, 17)
     cf = ax.contourf(rho_c, z_c, U_phys, levels=levels, cmap=seq_cmap().reversed())
-    ax.contour(rho_c, z_c, U_phys, levels=[-3, -2, -0.3], colors="white",
-               linewidths=0.6, alpha=0.55)
+    ax.contour(
+        rho_c, z_c, U_phys, levels=[-3, -2, -0.3], colors="white", linewidths=0.6, alpha=0.55
+    )
     ax.contour(rho_c, z_c, U_phys, levels=[TRAP_EDGE_KT], colors=[C_EXACT], linewidths=1.8)
     for zr in (case.zR, -case.zR):
         ax.axhline(zr * 1e6, color="white", lw=0.9, ls=(0, (4, 3)), alpha=0.85)
@@ -213,20 +236,38 @@ def main():
     t_emp = np.linspace(0.0, t_curve[-1], 600)
     S_emp = (times[None, :] > t_emp[:, None]).mean(axis=1)
     fig, ax = plt.subplots(figsize=(5.2, 3.4))
-    ax.semilogy(t_emp * 1e3, S_emp, color=C_SDE, lw=1.5, drawstyle="steps-post",
-                label=f"Langevin ensemble (3D, M = {M})")
-    ax.semilogy(np.concatenate([[0.0], t_curve]) * 1e3, np.concatenate([[1.0], S_curve]),
-                color=C_PDE, lw=2.2, label="Fokker–Planck (time-stepped)")
+    ax.semilogy(
+        t_emp * 1e3,
+        S_emp,
+        color=C_SDE,
+        lw=1.5,
+        drawstyle="steps-post",
+        label=f"Langevin ensemble (3D, M = {M})",
+    )
+    ax.semilogy(
+        np.concatenate([[0.0], t_curve]) * 1e3,
+        np.concatenate([[1.0], S_curve]),
+        color=C_FP,
+        lw=2.2,
+        label="Fokker–Planck (time-stepped)",
+    )
     ax.set_ylim(1e-3, 1.4)
     ax.set_xlim(0, t_curve[-1] * 1e3)
     ax.set_xlabel(r"time  $t$  (ms)")
     ax.set_ylabel(r"survival probability  $S(t)$")
-    ax.text(0.035, 0.11,
-            rf"$\tau_{{\mathrm{{exit}}}} = {tau_res*1e3:.2f}$ ms (FP)"
-            "\n" rf"$\tau_{{\mathrm{{exit}}}} = {tau_sde*1e3:.2f} \pm {se_sde*1e3:.2f}$ ms "
-            "(particles)",
-            transform=ax.transAxes, fontsize=9.5, color=SECONDARY, va="bottom",
-            linespacing=1.4)
+    ax.text(
+        0.035,
+        0.11,
+        rf"$\tau_{{\mathrm{{exit}}}} = {tau_res * 1e3:.2f}$ ms (FP)"
+        "\n"
+        rf"$\tau_{{\mathrm{{exit}}}} = {tau_sde * 1e3:.2f} \pm {se_sde * 1e3:.2f}$ ms "
+        "(particles)",
+        transform=ax.transAxes,
+        fontsize=9.5,
+        color=SECONDARY,
+        va="bottom",
+        linespacing=1.4,
+    )
     ax.legend(loc="upper right", handletextpad=0.6)
     save_fig(fig, "survival_validation_beam.png", readme=True)
 

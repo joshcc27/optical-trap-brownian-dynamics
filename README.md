@@ -56,11 +56,11 @@ water (Rayleigh range zR = 982 nm):
 
 U(ρ, z) = −U0 (w0/w(z))² exp(−2ρ²/w(z)²),  w(z)² = w0² (1 + z²/zR²).
 
-- **1D trap.** The transverse profile U(x) = −U0 exp(−2x²/w0²) on the box [−L, L], with
-  L = 5 w0. The trap region is |x| < w0.
-- **3D trap.** The full beam potential on the cylinder ρ < L, |z| < 1.5 L. The trap region
-  is everything inside the U = −kT surface, which is about twice as long along the beam as
-  across it.
+- The 1D trap uses the transverse profile U(x) = −U0 exp(−2x²/w0²) on the box [−L, L],
+  with L = 5 w0. Its trap region is |x| < w0.
+- The 3D trap uses the full beam potential on the cylinder ρ < L, |z| < 1.5 L. Its trap
+  region is everything inside the U = −kT surface, which is about twice as long along the
+  beam as across it.
 
 I set the well depth U0 directly, at 8 kT (or 4 and 12 kT where noted), rather than
 deriving it from laser power and the particle's polarisability. For the 1 nm particle
@@ -86,16 +86,16 @@ depths, escape is partly limited by how long it takes to diffuse to the walls.
 
 ## How it's computed
 
-- **Grid.** The Fokker-Planck equation is solved with the Chang-Cooper finite-volume
-  scheme, which is second-order accurate. In 3D the beam's rotational symmetry reduces the
-  problem to a 2D grid in (ρ, z).
-- **Particles.** Euler-Maruyama simulation of individual trajectories, in full 3D
-  Cartesian coordinates for the 3D cases. A correction catches particles that cross an
-  absorbing wall partway through a time step.
-- **Uncertainties.** Bootstrap standard errors over particles. Each particle result uses
-  only particle data, so it is a genuinely independent check on the grid.
-- **Convergence.** `convergence_1d.py` shows second-order convergence in both grid
-  spacing and time step.
+- The Fokker-Planck equation is solved with the Chang-Cooper finite-volume scheme, which
+  is second-order accurate. In 3D the beam's rotational symmetry reduces the problem to a
+  2D grid in (ρ, z).
+- The particle simulations use Euler-Maruyama steps, in full 3D Cartesian coordinates for
+  the 3D cases. A correction catches particles that cross an absorbing wall partway
+  through a time step.
+- Standard errors come from a bootstrap over particles. Each particle result uses only
+  particle data, so it is an independent check on the grid.
+- `scripts/convergence_1d.py` shows second-order convergence in both grid spacing and time
+  step.
 
 [docs/methods.md](docs/methods.md) has the details: what each comparison tests, how the
 loading fits work, the wall-crossing correction, and the convergence table.
@@ -106,28 +106,28 @@ You'll need Python 3.12 or newer and [uv](https://docs.astral.sh/uv/).
 
 ```sh
 uv sync
-uv run python entry_problem_1d.py
-uv run python exit_problem_1d.py
-uv run python entry_problem_3d.py
-uv run python exit_problem_3d.py
-uv run python convergence_1d.py
+uv run python scripts/entry_problem_1d.py
+uv run python scripts/exit_problem_1d.py
+uv run python scripts/entry_problem_3d.py
+uv run python scripts/exit_problem_3d.py
+uv run python scripts/convergence_1d.py
 uv run pytest
 ```
 
-Run the scripts from the repository root. They write figures to `figures/`, and the two
-README figures to `docs/`. Each script prints its comparison table and checks that the
-two routes agree within the tolerances in [docs/methods.md](docs/methods.md#uncertainties).
-If it finishes without an `AssertionError`, it reproduced its numbers.
+The scripts write figures to `figures/`, and the two README figures to `docs/`. Each
+script prints its comparison table and checks that the two routes agree within the
+tolerances in [docs/methods.md](docs/methods.md#uncertainties). If it finishes without an
+`AssertionError`, it reproduced its numbers.
 
 Runtimes on a Windows laptop, one script at a time:
 
 | Script | Runtime |
 |---|---:|
-| `entry_problem_1d.py` | 30 s |
-| `exit_problem_1d.py` | 136 s |
-| `entry_problem_3d.py` | 632 s |
-| `exit_problem_3d.py` | 37 s |
-| `convergence_1d.py` | 0.3 s |
+| `scripts/entry_problem_1d.py` | 30 s |
+| `scripts/exit_problem_1d.py` | 136 s |
+| `scripts/entry_problem_3d.py` | 632 s |
+| `scripts/exit_problem_3d.py` | 37 s |
+| `scripts/convergence_1d.py` | 0.3 s |
 | `pytest` (12 tests) | about 2 s |
 
 ## Layout
@@ -136,12 +136,14 @@ Runtimes on a Windows laptop, one script at a time:
   3D traps and the cylinder's walls), `fokker_planck.py` (the grid solver),
   `langevin.py` (the particle simulations), `stats.py` (fits, escape-time estimates and
   the bootstrap) and `plotting.py` (figure style).
-- `entry_problem_1d.py` and `exit_problem_1d.py` cover loading and escape in 1D.
-- `entry_problem_3d.py` and `exit_problem_3d.py` cover loading and escape in 3D.
-- `convergence_1d.py` refines the grid and time step in 1D.
+- `scripts/` has one script per calculation:
+  - `entry_problem_1d.py` and `exit_problem_1d.py` cover loading and escape in 1D.
+  - `entry_problem_3d.py` and `exit_problem_3d.py` cover loading and escape in 3D.
+  - `convergence_1d.py` refines the grid and time step in 1D.
 - `tests/` has fast checks of the grid solver, the quadrature (against free diffusion,
   where the mean escape time from a uniform start on [−L, L] is L²/(3D)), the
   wall-crossing correction and the escape-time estimator.
+- `docs/` has the methods notes, the notes on the report and the two figures above.
 
 ## Limitations
 
@@ -158,8 +160,7 @@ Runtimes on a Windows laptop, one script at a time:
 
 ## Notes on the report
 
-The report is kept as submitted. I added standard errors and larger particle runs
-afterwards. The grid and particle results still agree, but several of the report's
-agreement claims were tighter than its particle runs could resolve, and its 3D particle
-walls sat slightly inside the grid's. The numbers above come from the corrected scripts.
-[docs/report-notes.md](docs/report-notes.md) lists each change by section of the report.
+With error bars added, the grid and particle results still agree, but several of the
+report's agreement claims were tighter than its particle runs could resolve, and its 3D
+particle walls sat slightly inside the grid's. The numbers above come from the corrected
+scripts, and [docs/report-notes.md](docs/report-notes.md) lists each change by section of the report.

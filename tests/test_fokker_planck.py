@@ -46,7 +46,7 @@ def test_resolvent_free_diffusion():
     x = np.linspace(-L, L, 401)
     dx = x[1] - x[0]
     L_abs, interior = chang_cooper_generator((x,), (np.zeros_like,), D, "absorbing")
-    p0 = np.full(interior.sum(), 1.0 / (2 * L))   # uniform; the wall nodes have T = 0
+    p0 = np.full(interior.sum(), 1.0 / (2 * L))  # uniform; the wall nodes have T = 0
     assert resolvent_mfpt(L_abs, p0, dx) == pytest.approx(L**2 / (3 * D), rel=1e-3)
 
 
@@ -86,8 +86,9 @@ def test_absorbing_cylindrical_generator_keeps_axis():
     case = make_beam_case(DEPTH_KT, Nrho=21, Nz=41)
     trap = case.trap
     Nrho, Nz = len(trap.grids[0]), len(trap.grids[1])
-    L_abs, interior = chang_cooper_generator(trap.grids, trap.v_funcs, D, "absorbing",
-                                             axis_mirror=trap.axis_mirror)
+    L_abs, interior = chang_cooper_generator(
+        trap.grids, trap.v_funcs, D, "absorbing", axis_mirror=trap.axis_mirror
+    )
     ii = np.tile(np.arange(Nrho), Nz)
     jj = np.repeat(np.arange(Nz), Nrho)
     assert interior[(ii == 0) & (jj > 0) & (jj < Nz - 1)].all()

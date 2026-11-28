@@ -18,8 +18,9 @@ def free_escape_times(bridge, seed=1, M=20000, steps_across=10.0):
     dt = (half / steps_across) ** 2 / (2 * D)
     rng = np.random.default_rng(seed)
     X0 = rng.uniform(-half, half, (M, 1))
-    times = simulate_escape(X0, zero_drift, D, dt, 50.0, wall_distance_box_1d(half), rng,
-                            bridge=bridge)
+    times = simulate_escape(
+        X0, zero_drift, D, dt, 50.0, wall_distance_box_1d(half), rng, bridge=bridge
+    )
     return times, half**2 / (3 * D)
 
 
